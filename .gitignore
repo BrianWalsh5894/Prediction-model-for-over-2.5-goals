@@ -10,3 +10,4 @@ __pycache__/
 *.db
 data/live/*
 reports/live_tracking.xlsx
+scratch/
