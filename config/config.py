@@ -3,6 +3,9 @@
 # Betting / value model
 COMMISSION_RATE = 0.02        # Betfair Exchange commission (e.g. 0.02 = 2%)
 MIN_EDGE = 0.03                # minimum edge/EV before a bet is considered
+MAX_EDGE = 0.20                # cap (agreed 15 Nov 2026): no bet when claimed EV >= 20% - treated as a
+                               # likely model/data problem. Applies to bets from 15 Nov 2026 onwards;
+                               # earlier bets (incl. those over 20%) stay in the record unchanged.
 
 # Database
 DB_PATH = "data/over25.db"

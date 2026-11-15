@@ -147,6 +147,11 @@ def build(path=XLSX_PATH):
                  "Price checked"]
     header(ws_pred, pred_cols, [11, 6, 8, 15, 20, 20, 7, 11, 10, 10, 11, 12, 7, 9, 10, 16])
     for i, r in enumerate(preds.itertuples(index=False), start=2):
+        # your recorded price, margin removed - written as a value (not a formula) so it shows
+        # in any viewer, including ones that don't recalculate formulas
+        market_p = None
+        if pd.notna(r.over_odds) and pd.notna(r.under_odds):
+            market_p = (1 / r.over_odds) / (1 / r.over_odds + 1 / r.under_odds)
         close_p = None
         if pd.notna(r.close_over) and pd.notna(r.close_under):
             close_p = (1 / r.close_over) / (1 / r.close_over + 1 / r.close_under)
@@ -154,7 +159,7 @@ def build(path=XLSX_PATH):
             datetime.strptime(r.match_date, "%Y-%m-%d").date(), r.kickoff_time or "", group_of(r.league_name),
             r.league_name, r.home_team, r.away_team, r.model_version, r.p_over,
             None if pd.isna(r.over_odds) else r.over_odds, None if pd.isna(r.under_odds) else r.under_odds,
-            f'=IF(OR(I{i}="",J{i}=""),"",(1/I{i})/(1/I{i}+1/J{i}))',
+            market_p,
             close_p,
             f"{int(r.home_goals)}-{int(r.away_goals)}" if pd.notna(r.home_goals) else "",
             ("" if pd.isna(r.over_2_5) else ("Yes" if r.over_2_5 == 1 else "No")),

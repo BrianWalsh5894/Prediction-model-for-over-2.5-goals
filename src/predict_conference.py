@@ -35,7 +35,11 @@ Every run:
 Before running, refresh Bzzoiro stats: scratch/pull_bzzoiro_national_league.py
 and rebuild data/raw/conference/bzzoiro_stats_nl_l2.csv (Claude does this).
 
-Fixtures file: Div,Date,Time,HomeTeam,AwayTeam (football-data names, Div EC)
+Fixtures: a file with Div,Date,Time,HomeTeam,AwayTeam (football-data names,
+Div EC), or football-data's own list:
+    python predict_conference.py https://www.football-data.co.uk/fixtures.csv
+Only each team's NEXT match is predicted; kicked-off matches are skipped;
+a team whose previous result isn't published yet is held back.
 Run from inside src/:
     python predict_conference.py ..\\data\\live\\fixtures_conference_2026-10-28.csv
     then fill the odds sheet it writes and run weekly_bets.py on it, as usual.
@@ -146,8 +150,12 @@ def main():
     if "--no-download" not in sys.argv:
         refresh_current_season()
     now = datetime.now()
-    fx = pd.read_csv(args[0])
-    fx = fx[fx["Div"] == "EC"]
+    try:                                             # a file, or football-data's fixtures.csv URL
+        fx = pd.read_csv(args[0], encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        fx = pd.read_csv(args[0], encoding="latin-1")
+    fx.columns = [c.replace("\ufeff", "").strip() for c in fx.columns]
+    fx = fx[fx["Div"] == "EC"].dropna(subset=["Date", "HomeTeam", "AwayTeam"])
     rows = []
     for r in fx.to_dict("records"):
         mid, iso = build_match_id(r["Date"], "EC", r["HomeTeam"], r["AwayTeam"])
@@ -175,8 +183,38 @@ def main():
         print("STOP: unknown team names (use football-data's spelling):", unknown)
         sys.exit(1)
     fixtures = fixtures[~fixtures["match_id"].isin(nl["match_id"])]     # already played
+    fixtures = fixtures[fixtures["match_date"].dt.date >= now.date()]
+    ko = pd.to_datetime(fixtures["match_date"].dt.strftime("%Y-%m-%d") + " "
+                        + fixtures["kickoff"].fillna("23:59").astype(str), errors="coerce")
+    started = ko.notna() & (ko <= now)
+    if started.any():
+        print(f"{int(started.sum())} fixture(s) skipped - already kicked off.")
+    fixtures = fixtures[~started]
+    # Safety net (as weekly_predict): hold back a team whose previous predicted
+    # National League match isn't in football-data's results yet
+    import live_db
+    with live_db.connect() as conn:
+        earlier = pd.read_sql_query("""SELECT match_id, home_team, away_team FROM live_fixtures
+                                       WHERE league_name = ? AND status <> 'void' AND match_date <= ?
+                                       AND match_date >= ?""", conn,
+                                    params=(NL, now.date().isoformat(),
+                                            (now.date() - pd.Timedelta(days=7)).isoformat()))
+    earlier = earlier[~earlier["match_id"].isin(nl["match_id"]) & ~earlier["match_id"].isin(fixtures["match_id"])]
+    waiting = set(earlier["home_team"]) | set(earlier["away_team"])
+    held = fixtures["home_team"].isin(waiting) | fixtures["away_team"].isin(waiting)
+    if held.any():
+        print(f"{int(held.sum())} fixture(s) held back - previous result not published yet: "
+              f"{sorted(waiting & (set(fixtures['home_team']) | set(fixtures['away_team'])))}")
+    fixtures = fixtures[~held]
+    # Only each team's NEXT match (a later one waits until this result is in)
+    fixtures = fixtures.sort_values(["match_date", "kickoff", "match_id"]).reset_index(drop=True)
+    seen, keep = set(), []
+    for r in fixtures.itertuples(index=False):
+        keep.append(r.home_team not in seen and r.away_team not in seen)
+        seen.update([r.home_team, r.away_team])
+    fixtures = fixtures[keep]
     if fixtures.empty:
-        print("No unplayed fixtures in the file.")
+        print("No National League fixtures to predict.")
         return
 
     base_cols = [c for c in nl.columns if c in eng.columns]

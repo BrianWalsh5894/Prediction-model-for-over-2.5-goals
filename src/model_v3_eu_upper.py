@@ -18,6 +18,7 @@ Did NOT pass the +0.002 bar - tracked live as an experiment.
 """
 
 import os
+import sys
 import sqlite3
 import numpy as np
 import pandas as pd
@@ -90,8 +91,14 @@ def load_xg():
 def refresh_data():
     """Run by weekly_predict.py before predicting: latest Understat xG."""
     import download_understat
-    for lg in UNDERSTAT_LEAGUES:
-        download_understat.process(lg, offline=False)
+    try:
+        for lg in UNDERSTAT_LEAGUES:
+            download_understat.process(lg, offline=False, current_only=True)
+    except download_understat.UnderstatError as e:
+        print(f"\nSTOP: couldn't get this season's xG from Understat.\n  {e}\n"
+              "Nothing was predicted (predicting without last weekend's xG would lock in weaker "
+              "predictions). Try again later; if it keeps failing, paste this message to Claude.")
+        sys.exit(1)
 
 
 def prepare_features(rows):

@@ -12,6 +12,10 @@ For every row of the odds sheet with BOTH prices filled in:
         EV = p * (odds - 1) * (1 - commission) - (1 - p)
     for Over and for Under. If the better side has EV >= MIN_EDGE
     (config, 3%), a flat paper bet of PAPER_STAKE is recorded as 'pending'.
+  - EV cap (config MAX_EDGE, 20%, agreed 15 Nov 2026): if the better side's
+    EV is >= the cap, NO bet is recorded - the price is still stored and the
+    match is listed for a manual check (a gap that big is usually the model or
+    the data being wrong). Bets recorded before the cap are never changed.
 
 Rows with blank prices are skipped (fill them in and run again - already
 recorded matches are skipped automatically).
@@ -59,13 +63,14 @@ def main():
     sheet = pd.read_csv(args.odds_csv, dtype=str, keep_default_na=False)
     conn = live_db.connect()
     c, min_edge, stake = config.COMMISSION_RATE, config.MIN_EDGE, config.PAPER_STAKE
+    max_edge = getattr(config, "MAX_EDGE", None)
     now = datetime.now()
 
     filled = sheet[sheet["betfair_over_odds"].str.strip().ne("")
                    & sheet["betfair_under_odds"].str.strip().ne("")]
     print(f"{len(filled)} of {len(sheet)} rows have both prices filled in.")
 
-    recorded, skipped, bets, problems = 0, 0, [], []
+    recorded, skipped, bets, problems, capped = 0, 0, [], [], []
     for r in filled.itertuples(index=False):
         try:
             o_over, o_under = float(r.betfair_over_odds), float(r.betfair_under_odds)
@@ -115,7 +120,11 @@ def main():
 
         ev_over, ev_under = ev(p, o_over, c), ev(1 - p, o_under, c)
         side, odds, best_ev = ("over", o_over, ev_over) if ev_over >= ev_under else ("under", o_under, ev_under)
-        if best_ev >= min_edge:
+        if max_edge is not None and best_ev >= max_edge:
+            capped.append({"date": match_date.isoformat(), "match": f"{r.home} v {r.away}", "side": side.upper(),
+                           "odds": odds, "model_p": round(p if side == "over" else 1 - p, 3),
+                           "EV": f"{best_ev:+.1%}"})
+        elif best_ev >= min_edge:
             conn.execute("""INSERT INTO bets (match_id, prediction_id, stake, odds_taken, bet_side, commission,
                                               result, profit_loss, bet_date, expected_value)
                             VALUES (?, ?, ?, ?, ?, ?, 'pending', NULL, ?, ?)""",
@@ -137,6 +146,9 @@ def main():
         print(pd.DataFrame(bets).to_string(index=False))
     else:
         print(f"\nNo paper bets this time - no price cleared EV >= {min_edge:.0%}.")
+    if capped:
+        print(f"\nNOT bet - claimed EV at or above the {max_edge:.0%} cap (check these for a model/data problem):")
+        print(pd.DataFrame(capped).to_string(index=False))
     print("\nAfter the matches: python weekly_settle.py")
 
 

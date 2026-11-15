@@ -22,6 +22,9 @@ Run from inside src/:
     python weekly_predict.py --group upper       (Premier League + Championship)
     python weekly_predict.py --group eu_upper    (La Liga, Serie A, Bundesliga, Ligue 1)
     python weekly_predict.py --fixtures-file path\\to\\fixtures.csv   (if the download fails)
+    python weekly_predict.py --group eu_upper --stale-xg   (ONLY if Understat is down:
+        predicts with the xG already saved and logs the match IDs in
+        data/live/stale_xg_predictions.csv so they can be left out of the verdict)
 League groups and their live models are set in config/config.py (LEAGUE_GROUPS).
 """
 
@@ -107,6 +110,9 @@ def main():
     ap.add_argument("--fixtures-file", help="use a local fixtures CSV instead of downloading")
     ap.add_argument("--skip-refresh", action="store_true",
                     help="don't download results / re-run clean_data (testing only)")
+    ap.add_argument("--stale-xg", action="store_true",
+                    help="Understat down: skip the xG refresh, predict with the xG already saved, and log "
+                         "these predictions in data/live/stale_xg_predictions.csv")
     ap.add_argument("--today", help="pretend today is YYYY-MM-DD (testing only)")
     ap.add_argument("--only-date", help="only predict fixtures on this date (YYYY-MM-DD) - use with --force "
                                         "when the last Saturday's results aren't published yet")
@@ -119,7 +125,10 @@ def main():
     mv = league_groups.live_model(args.group)
     if not args.skip_refresh:
         refresh_results()
-        if hasattr(mv, "refresh_data"):        # e.g. latest Understat xG for v3-eu-upper
+        if hasattr(mv, "refresh_data") and args.stale_xg:
+            print("\n--stale-xg: NOT refreshing Understat xG - predicting with the xG already saved. "
+                  "These predictions will be logged as stale.")
+        elif hasattr(mv, "refresh_data"):        # e.g. latest Understat xG for v3-eu-upper
             print("\nRefreshing extra data for this model...")
             mv.refresh_data()
     print(f"Group '{args.group}': {', '.join(leagues)} - live model {mv.MODEL_VERSION}")
@@ -160,12 +169,14 @@ def main():
         return
 
     # Midweek safety net: a team with an earlier predicted fixture whose
-    # result still isn't in the database is held back until it is.
+    # result still isn't in football-data's data is held back until it is.
+    # (Any status except void: manual_settle.py marks fixtures 'played'
+    # before football-data has the result, and the features need it.)
     awaiting = pd.read_sql_query(
         """SELECT match_id, home_team, away_team FROM live_fixtures
-           WHERE status = 'scheduled' AND match_date < ? AND match_date >= ?""",
+           WHERE status <> 'void' AND match_date <= ? AND match_date >= ?""",
         conn, params=(today.isoformat(), (today - pd.Timedelta(days=7)).isoformat()))
-    awaiting = awaiting[~awaiting["match_id"].isin(clean["match_id"])]
+    awaiting = awaiting[~awaiting["match_id"].isin(clean["match_id"]) & ~awaiting["match_id"].isin(fixtures["match_id"])]
     waiting_teams = set(awaiting["home_team"]) | set(awaiting["away_team"])
     blocked = fixtures["home_team"].isin(waiting_teams) | fixtures["away_team"].isin(waiting_teams)
     if blocked.any():
@@ -206,6 +217,7 @@ def main():
     # --- Store (first prediction per match wins; never overwritten) ---------
     now = datetime.now().isoformat(timespec="seconds")
     new, kept = 0, 0
+    new_ids = []
     for r in preds.itertuples(index=False):
         conn.execute("""INSERT OR IGNORE INTO live_fixtures
                         (match_id, season, league_name, match_date, kickoff_time, home_team, away_team)
@@ -221,7 +233,19 @@ def main():
                             _opt(r, "poisson_lam_home"), _opt(r, "poisson_lam_away")))
         new += cur.rowcount
         kept += 1 - cur.rowcount
+        if cur.rowcount:
+            new_ids.append(r.match_id)
     conn.commit()
+    if args.stale_xg and new_ids:
+        log = os.path.join(live_db.LIVE_DIR, "stale_xg_predictions.csv")
+        os.makedirs(live_db.LIVE_DIR, exist_ok=True)
+        first = not os.path.exists(log)
+        with open(log, "a", encoding="utf-8") as f:
+            if first:
+                f.write("match_id,group,model_version,predicted_at,reason\n")
+            for mid in new_ids:
+                f.write(f"{mid},{args.group},{mv.MODEL_VERSION},{now},Understat down - xG not refreshed\n")
+        print(f"\nLogged {len(new_ids)} stale-xG prediction(s) in {log}")
 
     # Use the STORED probability (the first one) for the odds sheet
     stored = pd.read_sql_query(

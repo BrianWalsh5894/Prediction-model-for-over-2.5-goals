@@ -54,15 +54,42 @@ LEAGUES = {
 }
 
 
+class UnderstatError(RuntimeError):
+    pass
+
+
+def _get_json(s, url, tries=3):
+    """GET a JSON endpoint; retry, and if Understat sends something that isn't
+    JSON (a block / 'checking your browser' page / changed site), say what it was."""
+    last = ""
+    for attempt in range(1, tries + 1):
+        try:
+            r = s.get(url, headers=HEADERS, timeout=30)
+            if r.ok:
+                try:
+                    return r.json()
+                except ValueError:
+                    pass
+            body = " ".join(r.text[:300].split())
+            last = (f"HTTP {r.status_code}, content-type {r.headers.get('content-type', '?')}, "
+                    f"{len(r.content)} bytes, starts: {body!r}")
+        except requests.RequestException as e:
+            last = f"{type(e).__name__}: {e}"
+        print(f"  attempt {attempt}/{tries} failed - {last}")
+        if attempt < tries:
+            time.sleep(10 * attempt)
+    raise UnderstatError(f"{url} -> {last}")
+
+
 def download(seasons, slug):
     os.makedirs(RAW_DIR, exist_ok=True)
     s = requests.Session()
-    s.get(UNDERSTAT, headers={"User-Agent": HEADERS["User-Agent"]}, timeout=30)   # sets cookies
+    try:
+        s.get(UNDERSTAT, headers={"User-Agent": HEADERS["User-Agent"]}, timeout=30)   # sets cookies
+    except requests.RequestException as e:
+        raise UnderstatError(f"{UNDERSTAT} not reachable: {type(e).__name__}") from e
     for season, year in seasons.items():
-        url = f"{UNDERSTAT}/getLeagueData/{slug}/{year}"
-        r = s.get(url, headers=HEADERS, timeout=30)
-        r.raise_for_status()
-        data = r.json()
+        data = _get_json(s, f"{UNDERSTAT}/getLeagueData/{slug}/{year}")
         with open(os.path.join(RAW_DIR, f"{slug}_{year}.json"), "w", encoding="utf-8") as f:
             json.dump(data, f)
         n_done = sum(1 for m in data["dates"] if m.get("isResult"))
@@ -114,12 +141,17 @@ def build_team_map(u, ours):
     return mapping, report
 
 
-def process(league, offline):
+CURRENT = {k: v for k, v in SEASONS.items() if k == max(SEASONS)}   # 2026/27 only
+
+
+def process(league, offline, current_only=False):
+    """current_only=True (the weekly refresh): download just this season -
+    earlier seasons never change and are already saved in data/raw/understat."""
     slug, clean_csv = LEAGUES[league]
     print(f"\n==================== {league} ({slug}) ====================")
     if not offline:
-        print(f"Downloading {league} xG from Understat...")
-        download(SEASONS, slug)
+        print(f"Downloading {league} xG from Understat{' (this season only)' if current_only else ''}...")
+        download(CURRENT if current_only else SEASONS, slug)
 
     u = load_raw(SEASONS, slug)
     if u.empty:
