@@ -39,6 +39,7 @@ import league_groups  # noqa: E402
 import live_db  # noqa: E402
 
 REPORT_DIR = os.path.join("..", "reports")
+BACKUP_DIR = r"C:\Users\brian\OneDrive\Over2.5"   # off-PC copy of the database + data/live (added 15 Nov 2026)
 VOID_AFTER_DAYS = 7
 MIN_BETS_FOR_CI = 30
 SEED = 424410
@@ -281,6 +282,26 @@ def build_report(conn, group_name):
     return quality, summary, movement, report_md
 
 
+def backup():
+    """Copies the database and data/live to BACKUP_DIR (OneDrive). Never stops the settle if it fails."""
+    import shutil
+    import sqlite3
+    if not os.path.isdir(BACKUP_DIR):
+        print(f"\nBACKUP SKIPPED: folder {BACKUP_DIR} not found - copy data\\over25.db and data\\live by hand.")
+        return
+    try:
+        src = sqlite3.connect(live_db.DB_PATH)
+        dst = sqlite3.connect(os.path.join(BACKUP_DIR, "over25.db"))
+        with dst:
+            src.backup(dst)          # consistent copy, safe even with the database in use
+        dst.close()
+        src.close()
+        shutil.copytree(live_db.LIVE_DIR, os.path.join(BACKUP_DIR, "live"), dirs_exist_ok=True)
+        print(f"\nBacked up over25.db and data\\live to {BACKUP_DIR}")
+    except Exception as e:
+        print(f"\nBACKUP FAILED ({e}) - copy data\\over25.db and data\\live by hand.")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--skip-refresh", action="store_true", help="don't download results (testing only)")
@@ -326,6 +347,9 @@ def main():
     except PermissionError:
         print("Spreadsheet not updated: live_tracking.xlsx is open in Excel - close it and run "
               "python export_tracking_xlsx.py")
+
+    conn.close()
+    backup()
 
 
 if __name__ == "__main__":

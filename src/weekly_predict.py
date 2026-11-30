@@ -22,7 +22,8 @@ Run from inside src/:
     python weekly_predict.py --group upper       (Premier League + Championship)
     python weekly_predict.py --group eu_upper    (La Liga, Serie A, Bundesliga, Ligue 1)
     python weekly_predict.py --fixtures-file path\\to\\fixtures.csv   (if the download fails)
-    python weekly_predict.py --group eu_upper --stale-xg   (ONLY if Understat is down:
+        (eu_upper downloads the latest Bzzoiro xG first - the xG source since 30 Nov 2026)
+    python weekly_predict.py --group eu_upper --stale-xg   (ONLY if Bzzoiro is down:
         predicts with the xG already saved and logs the match IDs in
         data/live/stale_xg_predictions.csv so they can be left out of the verdict)
 League groups and their live models are set in config/config.py (LEAGUE_GROUPS).
@@ -111,7 +112,7 @@ def main():
     ap.add_argument("--skip-refresh", action="store_true",
                     help="don't download results / re-run clean_data (testing only)")
     ap.add_argument("--stale-xg", action="store_true",
-                    help="Understat down: skip the xG refresh, predict with the xG already saved, and log "
+                    help="xG source down: skip the xG refresh, predict with the xG already saved, and log "
                          "these predictions in data/live/stale_xg_predictions.csv")
     ap.add_argument("--today", help="pretend today is YYYY-MM-DD (testing only)")
     ap.add_argument("--only-date", help="only predict fixtures on this date (YYYY-MM-DD) - use with --force "
@@ -119,16 +120,16 @@ def main():
     ap.add_argument("--force", action="store_true",
                     help="predict even if last Saturday's results aren't in (only if there were no games)")
     args = ap.parse_args()
+    xg_reason = "xG source down - xG not refreshed" if args.stale_xg else None
 
     today = date.fromisoformat(args.today) if args.today else date.today()
     leagues = league_groups.group(args.group)["leagues"]
     mv = league_groups.live_model(args.group)
     if not args.skip_refresh:
         refresh_results()
-        if hasattr(mv, "refresh_data") and args.stale_xg:
-            print("\n--stale-xg: NOT refreshing Understat xG - predicting with the xG already saved. "
-                  "These predictions will be logged as stale.")
-        elif hasattr(mv, "refresh_data"):        # e.g. latest Understat xG for v3-eu-upper
+        if hasattr(mv, "refresh_data") and xg_reason:
+            print(f"\nNOT refreshing xG ({xg_reason}). These predictions will be logged.")
+        elif hasattr(mv, "refresh_data"):        # e.g. latest Bzzoiro xG for v3-eu-upper
             print("\nRefreshing extra data for this model...")
             mv.refresh_data()
     print(f"Group '{args.group}': {', '.join(leagues)} - live model {mv.MODEL_VERSION}")
@@ -236,7 +237,7 @@ def main():
         if cur.rowcount:
             new_ids.append(r.match_id)
     conn.commit()
-    if args.stale_xg and new_ids:
+    if xg_reason and new_ids:
         log = os.path.join(live_db.LIVE_DIR, "stale_xg_predictions.csv")
         os.makedirs(live_db.LIVE_DIR, exist_ok=True)
         first = not os.path.exists(log)
@@ -244,8 +245,8 @@ def main():
             if first:
                 f.write("match_id,group,model_version,predicted_at,reason\n")
             for mid in new_ids:
-                f.write(f"{mid},{args.group},{mv.MODEL_VERSION},{now},Understat down - xG not refreshed\n")
-        print(f"\nLogged {len(new_ids)} stale-xG prediction(s) in {log}")
+                f.write(f"{mid},{args.group},{mv.MODEL_VERSION},{now},{xg_reason}\n")
+        print(f"\nLogged {len(new_ids)} prediction(s) in {log} ({xg_reason})")
 
     # Use the STORED probability (the first one) for the odds sheet
     stored = pd.read_sql_query(

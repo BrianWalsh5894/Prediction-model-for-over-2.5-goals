@@ -11,3 +11,5 @@ __pycache__/
 data/live/*
 reports/live_tracking.xlsx
 scratch/
+config/bzzoiro_token.txt
+data/backup/

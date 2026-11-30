@@ -32,8 +32,9 @@ Every run:
      in the same format as weekly_predict.py - so weekly_bets.py,
      weekly_settle.py and the spreadsheet handle National League bets like
      every other group.
-Before running, refresh Bzzoiro stats: scratch/pull_bzzoiro_national_league.py
-and rebuild data/raw/conference/bzzoiro_stats_nl_l2.csv (Claude does this).
+Before running, refresh the Bzzoiro stats (downloads new matches and
+appends them to data/raw/conference/bzzoiro_stats_nl_l2.csv):
+    python update_bzzoiro.py
 
 Fixtures: a file with Div,Date,Time,HomeTeam,AwayTeam (football-data names,
 Div EC), or football-data's own list:

@@ -89,15 +89,21 @@ def load_xg():
 # ---------------------------------------------------------------------------
 
 def refresh_data():
-    """Run by weekly_predict.py before predicting: latest Understat xG."""
-    import download_understat
+    """Run by weekly_predict.py before predicting: latest xG.
+    Since 30 Nov 2026 this is Bzzoiro (converted to the Understat scale the
+    model was trained on - see import_bzzoiro_xg.py). Understat has been down
+    since ~2 Nov 2026 and is no longer used; its history stays in match_xg."""
+    import update_bzzoiro
     try:
-        for lg in UNDERSTAT_LEAGUES:
-            download_understat.process(lg, offline=False, current_only=True)
-    except download_understat.UnderstatError as e:
-        print(f"\nSTOP: couldn't get this season's xG from Understat.\n  {e}\n"
-              "Nothing was predicted (predicting without last weekend's xG would lock in weaker "
-              "predictions). Try again later; if it keeps failing, paste this message to Claude.")
+        update_bzzoiro.main()
+    except SystemExit as e:
+        if e.code:
+            print(f"\nSTOP: couldn't update xG from Bzzoiro.\n  {e.code}\n"
+                  "Nothing was predicted. Try again later; if it keeps failing, paste this to Claude.")
+            sys.exit(1)
+    except Exception as e:
+        print(f"\nSTOP: couldn't update xG from Bzzoiro.\n  {type(e).__name__}: {e}\n"
+              "Nothing was predicted. Try again later; if it keeps failing, paste this to Claude.")
         sys.exit(1)
 
 
