@@ -1,15 +1,15 @@
 # Live paper-tracking - group 'conference', model v3-conf
 
-Updated 2026-11-15 13:54. Leagues: National League. Flat 1-unit paper stakes, 2% commission, min EV 3%. Model frozen - never changed during tracking.
+Updated 2026-11-30 12:00. Leagues: National League. Flat 1-unit paper stakes, 2% commission, min EV 3%. Model frozen - never changed during tracking.
 
-Predictions: 15 total - 15 played, 0 upcoming, 0 void.
+Predictions: 26 total - 26 played, 0 upcoming, 0 void.
 
 ## Are the probabilities better than the market? (lower log loss = better)
 
 | league | played | model_log_loss | n_vs_your_price | model_vs_your_price | your_price_log_loss | n_vs_betfair_close | model_vs_betfair_close | betfair_close_log_loss |
 |---|---|---|---|---|---|---|---|---|
-| All leagues | 15 | 0.694 | 14 | 0.7074 | 0.6747 | 15 | 0.694 | 0.6599 |
-| National League | 15 | 0.694 | 14 | 0.7074 | 0.6747 | 15 | 0.694 | 0.6599 |
+| All leagues | 26 | 0.6824 | 25 | 0.6895 | 0.6475 | 26 | 0.6824 | 0.6541 |
+| National League | 26 | 0.6824 | 25 | 0.6895 | 0.6475 | 26 | 0.6824 | 0.6541 |
 
 
 ## Did the market move towards the model? (all priced predictions, bet or not)
@@ -18,11 +18,11 @@ Between the price you recorded and Betfair's close. `avg_move_towards_model_pp` 
 
 | metric | value |
 |---|---|
-| priced_and_played | 14 |
-| moved_towards_model | 50% |
-| moved_away | 50% |
+| priced_and_played | 25 |
+| moved_towards_model | 52% |
+| moved_away | 48% |
 | no_move | 0% |
-| avg_move_towards_model_pp | -0.12 |
+| avg_move_towards_model_pp | +0.05 |
 | avg_move_95pct_interval | needs 30+ matches |
 
 
@@ -30,19 +30,19 @@ Between the price you recorded and Betfair's close. `avg_move_towards_model_pp` 
 
 | metric | value |
 |---|---|
-| settled_bets | 11 |
+| settled_bets | 13 |
 | pending | 0 |
 | void | 0 |
 | wins | 3 |
-| strike_rate | 27.3% |
-| avg_odds | 2.35 |
-| avg_expected_value | +9.7% |
-| profit_units | -3.51 |
-| roi | -31.9% |
+| strike_rate | 23.1% |
+| avg_odds | 2.39 |
+| avg_expected_value | +9.9% |
+| profit_units | -5.51 |
+| roi | -42.4% |
 | roi_95pct_interval | needs 30+ settled bets |
-| avg_closing_line_value | -1.4% (11 bets) |
-| bets_beating_close | 27% |
-| avg_value_at_close | -3.5% |
+| avg_closing_line_value | -1.6% (13 bets) |
+| bets_beating_close | 23% |
+| avg_value_at_close | -3.8% |
 | value_at_close_95pct_interval | needs 30+ bets with a close |
 
 
@@ -50,13 +50,15 @@ Between the price you recorded and Betfair's close. `avg_move_towards_model_pp` 
 
 | league_name | bets | profit_units | roi |
 |---|---|---|---|
-| National League | 11 | -3.51 | -31.9% |
+| National League | 13 | -5.51 | -42.4% |
 
 
 ### Last 20 bets
 
 | match_date | league_name | home_team | away_team | bet_side | odds_taken | close_odds | clv | value_at_close | expected_value | result | profit_loss |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-11-21 | National League | Worthing | Harrogate | under | 2.62 | 2.72 | -3.7% | -6.1% | +5.9% | loss | -1.0 |
+| 2026-11-21 | National League | Yeovil | Forest Green | under | 2.52 | 2.56 | -1.6% | -3.9% | +15.1% | loss | -1.0 |
 | 2026-10-31 | National League | Aldershot | Gateshead | over | 1.67 | 1.71 | -2.3% | -4.6% | +8.7% | loss | -1.0 |
 | 2026-10-31 | National League | Altrincham | Carlisle | under | 2.48 | 2.46 | +0.8% | -1.6% | +12.9% | loss | -1.0 |
 | 2026-10-31 | National League | Solihull | Kidderminster | under | 1.98 | 2.02 | -2.0% | -4.0% | +4.4% | loss | -1.0 |
