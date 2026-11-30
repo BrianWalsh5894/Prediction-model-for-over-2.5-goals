@@ -1,6 +1,6 @@
 # Over 2.5 Goals Prediction Model
 
-A machine-learning system that predicts the probability of **over 2.5 goals** in football matches, and tests honestly whether those probabilities can beat the betting market.
+A machine-learning system that predicts the probability of **over 2.5 goals** in football matches and tests whether those probabilities can beat the betting market.
 
 The benchmark is the **Betfair Exchange closing price**, the sharpest freely available estimate of the true probability. A model that can't beat it has no edge, however good its accuracy looks.
 
@@ -10,7 +10,7 @@ Built with Python, scikit-learn and SQLite. Every result is out-of-sample: model
 
 ## What it does
 
-1. **Collects data:** results, shots and bookmaker/Betfair odds from [football-data.co.uk](https://www.football-data.co.uk), and expected goals (xG) from the Bzzoiro Sports Data API (Understat until Nov 2026).
+1. **Collects data:** results, shots and bookmaker/Betfair odds from [football-data.co.uk](https://www.football-data.co.uk) and expected goals (xG) from the Bzzoiro Sports Data API (Understat until Nov 2026).
 2. **Builds features:** rolling team form (goals, shots, shots on target, xG), attack/defence strength, home/away splits and league scoring levels. Every feature is shifted so a match only ever sees the past.
 3. **Predicts P(Over 2.5)** for upcoming fixtures with frozen models.
 4. **Records live paper bets** where the model's expected value (EV) after Betfair commission is at least 3%, then settles them and measures **closing-line value**: did the price we took beat where the market closed?
@@ -110,4 +110,4 @@ To rebuild from scratch:
 
 ## Disclaimer
 
-This is a research and portfolio project. It is not betting advice, and nothing here shows a profitable edge. The live record is paper trading only.
+This is a research and portfolio project. It is not betting advice. The live record is paper trading only.
